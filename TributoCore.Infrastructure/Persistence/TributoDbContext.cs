@@ -11,10 +11,13 @@ public class TributoDbContext : DbContext
     public DbSet<ObligacionTributaria> ObligacionesTributarias => Set<ObligacionTributaria>();
     public DbSet<MovimientoPago> MovimientosPagos => Set<MovimientoPago>();
     public DbSet<AuditoriaObligacion> AuditoriasObligaciones => Set<AuditoriaObligacion>();
+    public DbSet<UsuarioFiscal> UsuariosFiscales => Set<UsuarioFiscal>();
+    public DbSet<VolantePago> VolantesPago => Set<VolantePago>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
         modelBuilder.Entity<Contribuyente>()
             .HasIndex(c => c.Cuit)
             .IsUnique();
@@ -37,6 +40,16 @@ public class TributoDbContext : DbContext
         {
             entity.Property(a => a.InteresAnterior).HasPrecision(18, 2);
             entity.Property(a => a.InteresNuevo).HasPrecision(18, 2);
+        });
+
+        modelBuilder.Entity<UsuarioFiscal>()
+            .HasIndex(u => u.Cuit)
+            .IsUnique();
+
+        modelBuilder.Entity<VolantePago>(entity =>
+        {
+            entity.HasIndex(v => v.NumeroVep).IsUnique();
+            entity.Property(v => v.ImporteTotal).HasPrecision(18, 2);
         });
     }
 }

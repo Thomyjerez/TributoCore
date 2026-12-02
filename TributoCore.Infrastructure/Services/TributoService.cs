@@ -1,5 +1,8 @@
 using System.Data;
 using System.Globalization;
+using System.Text;
+using System.Xml;
+using System.Xml.Serialization;
 using Dapper;
 using Microsoft.EntityFrameworkCore;
 using TributoCore.Domain.Entities;
@@ -32,6 +35,50 @@ public record ResultadoConciliacionDto(
     List<ErrorLineaLoteDto> DetalleRechazos
 );
 
+// Clase pública con constructor vacío obligatoria para XmlSerializer
+[XmlRoot("VolanteElectronicoPago")]
+public class VepXmlDto
+{
+    [XmlAttribute("version")]
+    public string Version { get; set; } = "1.0";
+
+    [XmlElement("OrganismoRecaudador")]
+    public string Organismo { get; set; } = "DGR-TRIBUTOCORE";
+
+    [XmlElement("NumeroVep")]
+    public string NumeroVep { get; set; } = string.Empty;
+
+    [XmlElement("CuitContribuyente")]
+    public string CuitContribuyente { get; set; } = string.Empty;
+
+    [XmlElement("RazonSocial")]
+    public string RazonSocial { get; set; } = string.Empty;
+
+    [XmlElement("ObligacionId")]
+    public int ObligacionId { get; set; }
+
+    [XmlElement("Impuesto")]
+    public string TipoImpuesto { get; set; } = string.Empty;
+
+    [XmlElement("PeriodoFiscal")]
+    public string Periodo { get; set; } = string.Empty;
+
+    [XmlElement("Capital")]
+    public decimal Capital { get; set; }
+
+    [XmlElement("InteresesResarcitorios")]
+    public decimal Intereses { get; set; }
+
+    [XmlElement("ImporteTotalAPagar")]
+    public decimal ImporteTotal { get; set; }
+
+    [XmlElement("FechaEmisionUtc")]
+    public string FechaEmision { get; set; } = string.Empty;
+
+    [XmlElement("FechaVencimientoVepUtc")]
+    public string FechaExpiracion { get; set; } = string.Empty;
+}
+
 public class TributoService
 {
     private readonly TributoDbContext _context;
@@ -42,6 +89,8 @@ public class TributoService
         _context = context;
         _dbConnection = dbConnection;
     }
+
+    // 1. Alta de Contribuyente (EF Core)
     public async Task<Contribuyente> RegistrarContribuyenteAsync(Contribuyente contribuyente)
     {
         contribuyente.FechaAlta = DateTime.UtcNow;
@@ -49,6 +98,8 @@ public class TributoService
         await _context.SaveChangesAsync();
         return contribuyente;
     }
+
+    // 2. Motor de Cálculo: Liquidación de Declaración Jurada de IIBB (EF Core)
     public async Task<ObligacionTributaria> LiquidarIngresosBrutosAsync(
         string cuit, string periodo, decimal baseImponible, DateTime fechaVencimiento)
     {
@@ -81,6 +132,8 @@ public class TributoService
         await _context.SaveChangesAsync();
         return obligacion;
     }
+
+    // 3. Ejecución de Stored Procedure de Mora Masiva (Dapper)
     public async Task RecalcularInteresesMoraAsync(decimal tasaDiariaPorcentaje)
     {
         await _dbConnection.ExecuteAsync(
@@ -88,6 +141,8 @@ public class TributoService
             new { Tasa = tasaDiariaPorcentaje }
         );
     }
+
+    // 4. Consulta rápida sobre Vista SQL (Dapper)
     public async Task<EstadoCuentaDto?> ConsultarEstadoCuentaAsync(string cuit)
     {
         const string sql = @"
@@ -99,6 +154,8 @@ public class TributoService
 
         return await _dbConnection.QueryFirstOrDefaultAsync<EstadoCuentaDto>(sql, new { Cuit = cuit });
     }
+
+    // 5. Verificar registros generados por el Trigger de Auditoría (EF Core)
     public async Task<List<AuditoriaObligacion>> ObtenerAuditoriaAsync(int obligacionId)
     {
         return await _context.AuditoriasObligaciones
@@ -106,6 +163,8 @@ public class TributoService
             .OrderByDescending(a => a.FechaCambio)
             .ToListAsync();
     }
+
+    // 6. Procesamiento Batch y Conciliación de Rendiciones (Transacción ACID)
     public async Task<ResultadoConciliacionDto> ProcesarLoteRendicionAsync(Stream archivoStream, string codigoLote)
     {
         bool loteExistente = await _context.MovimientosPagos
@@ -132,6 +191,7 @@ public class TributoService
                 numeroLinea++;
 
                 if (string.IsNullOrWhiteSpace(linea)) continue;
+
                 if (numeroLinea == 1 && linea.StartsWith("ObligacionId", StringComparison.OrdinalIgnoreCase))
                     continue;
 
@@ -187,7 +247,8 @@ public class TributoService
                 };
 
                 _context.MovimientosPagos.Add(pago);
-                obligacion.Estado = "PAGADA"; 
+                obligacion.Estado = "PAGADA";
+
                 imputados++;
                 totalRecaudado += montoAbonado;
             }
@@ -209,5 +270,80 @@ public class TributoService
             await transaction.RollbackAsync();
             throw;
         }
+    }
+
+    // 7. Generación de Volante Electrónico de Pago (VEP)
+    public async Task<VolantePago> GenerarVepAsync(int obligacionId, string? cuitSolicitante, bool esInspector)
+    {
+        var obligacion = await _context.ObligacionesTributarias
+            .Include(o => o.Contribuyente)
+            .FirstOrDefaultAsync(o => o.Id == obligacionId)
+            ?? throw new InvalidOperationException($"No existe la obligación ID {obligacionId}.");
+
+        if (!esInspector && obligacion.Contribuyente.Cuit != cuitSolicitante)
+            throw new UnauthorizedAccessException("No tiene permisos para generar un VEP sobre otro CUIT.");
+
+        if (obligacion.Estado != "PENDIENTE")
+            throw new InvalidOperationException($"No se puede generar VEP: la obligación está en estado {obligacion.Estado}.");
+
+        var ahoraUtc = DateTime.UtcNow;
+        var numeroVep = $"VEP-{ahoraUtc:yyyyMMdd}-{obligacion.Id:D4}-{Random.Shared.Next(100, 999)}";
+
+        var vep = new VolantePago
+        {
+            NumeroVep = numeroVep,
+            ObligacionId = obligacion.Id,
+            CuitContribuyente = obligacion.Contribuyente.Cuit,
+            Concepto = $"{obligacion.TipoImpuesto} - Periodo {obligacion.Periodo}",
+            ImporteTotal = obligacion.CapitalOriginal + obligacion.InteresAcumulado,
+            FechaGeneracion = ahoraUtc,
+            FechaExpiracion = ahoraUtc.AddHours(48), // Vigencia estándar de 48 hs
+            Estado = "ACTIVO"
+        };
+
+        _context.VolantesPago.Add(vep);
+        await _context.SaveChangesAsync();
+        return vep;
+    }
+
+    // 8. Exportación de VEP a formato XML estándar (Interoperabilidad bancaria / ARCA)
+    public async Task<string> ExportarVepXmlAsync(string numeroVep, string? cuitSolicitante, bool esInspector)
+    {
+        var vep = await _context.VolantesPago
+            .Include(v => v.Obligacion)
+            .ThenInclude(o => o.Contribuyente)
+            .FirstOrDefaultAsync(v => v.NumeroVep == numeroVep)
+            ?? throw new InvalidOperationException($"No se encontró el VEP '{numeroVep}'.");
+
+        if (!esInspector && vep.CuitContribuyente != cuitSolicitante)
+            throw new UnauthorizedAccessException("No tiene permisos para descargar este VEP.");
+
+        var dto = new VepXmlDto
+        {
+            NumeroVep = vep.NumeroVep,
+            CuitContribuyente = vep.CuitContribuyente,
+            RazonSocial = vep.Obligacion.Contribuyente.RazonSocial,
+            ObligacionId = vep.ObligacionId,
+            TipoImpuesto = vep.Obligacion.TipoImpuesto,
+            Periodo = vep.Obligacion.Periodo,
+            Capital = vep.Obligacion.CapitalOriginal,
+            Intereses = vep.Obligacion.InteresAcumulado,
+            ImporteTotal = vep.ImporteTotal,
+            FechaEmision = vep.FechaGeneracion.ToString("O"),
+            FechaExpiracion = vep.FechaExpiracion.ToString("O")
+        };
+
+        var serializer = new XmlSerializer(typeof(VepXmlDto));
+        var settings = new XmlWriterSettings
+        {
+            Indent = true,
+            Encoding = Encoding.UTF8
+        };
+
+        using var stringWriter = new StringWriter();
+        using var xmlWriter = XmlWriter.Create(stringWriter, settings);
+        serializer.Serialize(xmlWriter, dto);
+
+        return stringWriter.ToString();
     }
 }

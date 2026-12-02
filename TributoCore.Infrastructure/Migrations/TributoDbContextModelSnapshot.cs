@@ -168,6 +168,87 @@ namespace TributoCore.Infrastructure.Migrations
                     b.ToTable("ObligacionesTributarias");
                 });
 
+            modelBuilder.Entity("TributoCore.Domain.Entities.UsuarioFiscal", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Activo")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Cuit")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("FechaCreacion")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Rol")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Cuit")
+                        .IsUnique();
+
+                    b.ToTable("UsuariosFiscales");
+                });
+
+            modelBuilder.Entity("TributoCore.Domain.Entities.VolantePago", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Concepto")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("CuitContribuyente")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("FechaExpiracion")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("FechaGeneracion")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("ImporteTotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("NumeroVep")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("ObligacionId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NumeroVep")
+                        .IsUnique();
+
+                    b.HasIndex("ObligacionId");
+
+                    b.ToTable("VolantesPago");
+                });
+
             modelBuilder.Entity("TributoCore.Domain.Entities.MovimientoPago", b =>
                 {
                     b.HasOne("TributoCore.Domain.Entities.ObligacionTributaria", "Obligacion")
@@ -188,6 +269,17 @@ namespace TributoCore.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Contribuyente");
+                });
+
+            modelBuilder.Entity("TributoCore.Domain.Entities.VolantePago", b =>
+                {
+                    b.HasOne("TributoCore.Domain.Entities.ObligacionTributaria", "Obligacion")
+                        .WithMany()
+                        .HasForeignKey("ObligacionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Obligacion");
                 });
 
             modelBuilder.Entity("TributoCore.Domain.Entities.Contribuyente", b =>
