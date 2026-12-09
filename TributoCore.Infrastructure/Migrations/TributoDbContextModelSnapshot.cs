@@ -210,6 +210,10 @@ namespace TributoCore.Infrastructure.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("CanalPago")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("Concepto")
                         .IsRequired()
                         .HasColumnType("text");

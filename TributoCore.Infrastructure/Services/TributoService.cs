@@ -35,7 +35,6 @@ public record ResultadoConciliacionDto(
     List<ErrorLineaLoteDto> DetalleRechazos
 );
 
-// Clase pública con constructor vacío obligatoria para XmlSerializer
 [XmlRoot("VolanteElectronicoPago")]
 public class VepXmlDto
 {
@@ -47,6 +46,9 @@ public class VepXmlDto
 
     [XmlElement("NumeroVep")]
     public string NumeroVep { get; set; } = string.Empty;
+
+    [XmlElement("CanalRedPago")]
+    public string CanalPago { get; set; } = string.Empty;
 
     [XmlElement("CuitContribuyente")]
     public string CuitContribuyente { get; set; } = string.Empty;
@@ -81,6 +83,14 @@ public class VepXmlDto
 
 public class TributoService
 {
+    private static readonly HashSet<string> CanalesPagoValidos = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "RED_LINK",
+        "PAGOMISCUENTAS_BANELCO",
+        "RAPIPAGO",
+        "PAGOFACIL"
+    };
+
     private readonly TributoDbContext _context;
     private readonly IDbConnection _dbConnection;
 
@@ -272,9 +282,16 @@ public class TributoService
         }
     }
 
-    // 7. Generación de Volante Electrónico de Pago (VEP)
-    public async Task<VolantePago> GenerarVepAsync(int obligacionId, string? cuitSolicitante, bool esInspector)
+    // 7. Generación de Volante Electrónico de Pago (VEP) con selección de Red/Canal
+    public async Task<VolantePago> GenerarVepAsync(int obligacionId, string canalPago, string? cuitSolicitante, bool esInspector)
     {
+        var canalNormalizado = string.IsNullOrWhiteSpace(canalPago)
+            ? "RED_LINK"
+            : canalPago.Trim().ToUpperInvariant();
+
+        if (!CanalesPagoValidos.Contains(canalNormalizado))
+            throw new InvalidOperationException($"Canal de pago inválido '{canalPago}'. Permitidos: RED_LINK, PAGOMISCUENTAS_BANELCO, RAPIPAGO, PAGOFACIL.");
+
         var obligacion = await _context.ObligacionesTributarias
             .Include(o => o.Contribuyente)
             .FirstOrDefaultAsync(o => o.Id == obligacionId)
@@ -295,9 +312,10 @@ public class TributoService
             ObligacionId = obligacion.Id,
             CuitContribuyente = obligacion.Contribuyente.Cuit,
             Concepto = $"{obligacion.TipoImpuesto} - Periodo {obligacion.Periodo}",
+            CanalPago = canalNormalizado,
             ImporteTotal = obligacion.CapitalOriginal + obligacion.InteresAcumulado,
             FechaGeneracion = ahoraUtc,
-            FechaExpiracion = ahoraUtc.AddHours(48), // Vigencia estándar de 48 hs
+            FechaExpiracion = ahoraUtc.AddHours(48),
             Estado = "ACTIVO"
         };
 
@@ -321,6 +339,7 @@ public class TributoService
         var dto = new VepXmlDto
         {
             NumeroVep = vep.NumeroVep,
+            CanalPago = vep.CanalPago,
             CuitContribuyente = vep.CuitContribuyente,
             RazonSocial = vep.Obligacion.Contribuyente.RazonSocial,
             ObligacionId = vep.ObligacionId,

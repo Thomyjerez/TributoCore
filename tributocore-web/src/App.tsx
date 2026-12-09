@@ -48,6 +48,7 @@ export function App() {
 
   // --- Estados de VEP y XML ---
   const [obligacionIdVep, setObligacionIdVep] = useState('');
+  const [canalPagoVep, setCanalPagoVep] = useState('RED_LINK');
   const [vepGenerado, setVepGenerado] = useState<VolantePago | null>(null);
   const [xmlPreview, setXmlPreview] = useState<string | null>(null);
 
@@ -135,17 +136,17 @@ export function App() {
     }
   };
 
-  const handleGenerarVep = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      const vep = await api.generarVep(Number(obligacionIdVep));
-      setVepGenerado(vep);
-      setXmlPreview(null);
-      notificar(`VEP ${vep.numeroVep} emitido correctamente.`);
-    } catch (err: any) {
-      notificar(err.message, 'error');
-    }
-  };
+ const handleGenerarVep = async (e: React.FormEvent) => {
+  e.preventDefault();
+  try {
+    const vep = await api.generarVep(Number(obligacionIdVep), canalPagoVep);
+    setVepGenerado(vep);
+    setXmlPreview(null);
+    notificar(`VEP ${vep.numeroVep} emitido para ${vep.canalPago}.`);
+  } catch (err: any) {
+    notificar(err.message, 'error');
+  }
+};
 
   const handleDescargarXml = async (numeroVep: string) => {
     try {
@@ -515,57 +516,78 @@ export function App() {
           </section>
 
           {/* Generar VEP y Descargar XML */}
-          <section className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-            <h2 className="text-lg font-bold text-slate-800 mb-1">Volante Electrónico de Pago (VEP)</h2>
-            <p className="text-xs text-slate-500 mb-4">Generación de volante y exportación XML estándar bancario</p>
+     <section className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+       <h2 className="text-lg font-bold text-slate-800 mb-1">Volante Electrónico de Pago (VEP)</h2>
+       <p className="text-xs text-slate-500 mb-4">Selección de red de cobro y exportación XML estándar</p>
 
-            <form onSubmit={handleGenerarVep} className="flex gap-2 mb-4">
-              <input
-                type="number"
-                required
-                value={obligacionIdVep}
-                onChange={(e) => setObligacionIdVep(e.target.value)}
-                placeholder="ID de Obligación pendiente (ej: 2)"
-                className="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm"
-              />
-              <button
-                type="submit"
-                className="bg-emerald-700 hover:bg-emerald-600 text-white font-semibold px-4 py-2 rounded-lg text-sm transition cursor-pointer"
-              >
-                Emitir VEP
-              </button>
-            </form>
+       <form onSubmit={handleGenerarVep} className="space-y-3 mb-4">
+         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+           <div>
+             <label className="block text-xs font-semibold text-slate-600 mb-1">ID de Obligación</label>
+             <input
+               type="number"
+               required
+               value={obligacionIdVep}
+               onChange={(e) => setObligacionIdVep(e.target.value)}
+               placeholder="Ej: 4"
+               className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+             />
+           </div>
+           <div>
+             <label className="block text-xs font-semibold text-slate-600 mb-1">Red / Canal de Pago</label>
+             <select
+               value={canalPagoVep}
+               onChange={(e) => setCanalPagoVep(e.target.value)}
+               className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"
+             >
+               <option value="RED_LINK">Red Link (Homebanking)</option>
+               <option value="PAGOMISCUENTAS_BANELCO">PagoMisCuentas / Banelco</option>
+               <option value="RAPIPAGO">Rapipago (Presencial)</option>
+               <option value="PAGOFACIL">Pago Fácil (Presencial)</option>
+             </select>
+           </div>
+         </div>
 
-            {vepGenerado && (
-              <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-4 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-emerald-800 uppercase">VEP Activo (48 hs)</span>
-                  <span className="font-mono text-xs bg-white px-2 py-0.5 rounded border border-emerald-300">
-                    {vepGenerado.numeroVep}
-                  </span>
-                </div>
-                <p className="text-sm text-slate-700">
-                  Concepto: <strong>{vepGenerado.concepto}</strong>
-                </p>
-                <p className="text-lg font-bold text-emerald-950">
-                  Importe a Pagar: ${vepGenerado.importeTotal.toLocaleString('es-AR', { minimumFractionDigits: 2 })}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => handleDescargarXml(vepGenerado.numeroVep)}
-                  className="w-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold py-2 rounded-lg transition cursor-pointer"
-                >
-                  Descargar Mensaje Bancario (.XML)
-                </button>
-              </div>
-            )}
+         <button
+           type="submit"
+           className="w-full bg-emerald-700 hover:bg-emerald-600 text-white font-semibold py-2 rounded-lg text-sm transition cursor-pointer"
+         >
+           Emitir Volante de Pago
+         </button>
+       </form>
 
-            {xmlPreview && (
-              <pre className="mt-3 bg-slate-900 text-emerald-300 p-3 rounded-lg text-xs overflow-x-auto max-h-40">
-                {xmlPreview}
-              </pre>
-            )}
-          </section>
+       {vepGenerado && (
+         <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-4 space-y-2">
+           <div className="flex flex-wrap items-center justify-between gap-2">
+             <span className="text-xs font-bold text-emerald-800 uppercase">
+               VEP Activo · {vepGenerado.canalPago}
+             </span>
+             <span className="font-mono text-xs bg-white px-2 py-0.5 rounded border border-emerald-300">
+               {vepGenerado.numeroVep}
+             </span>
+           </div>
+           <p className="text-sm text-slate-700">
+             Concepto: <strong>{vepGenerado.concepto}</strong>
+           </p>
+           <p className="text-lg font-bold text-emerald-950">
+             Importe a Pagar: ${vepGenerado.importeTotal.toLocaleString('es-AR', { minimumFractionDigits: 2 })}
+           </p>
+           <button
+             type="button"
+             onClick={() => handleDescargarXml(vepGenerado.numeroVep)}
+             className="w-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold py-2 rounded-lg transition cursor-pointer"
+           >
+             Descargar Mensaje Bancario (.XML)
+           </button>
+         </div>
+       )}
+
+       {xmlPreview && (
+         <pre className="mt-3 bg-slate-900 text-emerald-300 p-3 rounded-lg text-xs overflow-x-auto max-h-40">
+           {xmlPreview}
+         </pre>
+       )}
+     </section>
         </div>
 
         {/* SECCIÓN 3: PANEL EXCLUSIVO DEL INSPECTOR */}

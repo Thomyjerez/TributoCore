@@ -34,6 +34,7 @@ export interface VolantePago {
   obligacionId: number;
   cuitContribuyente: string;
   concepto: string;
+  canalPago: string;
   importeTotal: number;
   fechaGeneracion: string;
   fechaExpiracion: string;
@@ -139,10 +140,13 @@ export const api = {
       method: 'POST',
     }),
 
-  generarVep: (obligacionId: number) =>
-    request<VolantePago>(`/Tributos/generar-vep/${obligacionId}`, {
-      method: 'POST',
-    }),
+  generarVep: (obligacionId: number, canalPago: string) =>
+    request<VolantePago>(
+      `/Tributos/generar-vep/${obligacionId}?canalPago=${encodeURIComponent(canalPago)}`,
+      {
+        method: 'POST',
+      }
+    ),
 
   descargarVepXml: (numeroVep: string) =>
     request<string>(`/Tributos/vep/${numeroVep}/xml`),

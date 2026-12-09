@@ -106,16 +106,16 @@ public class TributosController : ControllerBase
         }
     }
 
-    [HttpPost("generar-vep/{obligacionId:int}")]
+   [HttpPost("generar-vep/{obligacionId:int}")]
     [Authorize(Roles = "CONTRIBUYENTE,INSPECTOR")]
-    public async Task<IActionResult> GenerarVep(int obligacionId)
+    public async Task<IActionResult> GenerarVep(int obligacionId, [FromQuery] string canalPago = "RED_LINK")
     {
         try
         {
             var cuitToken = User.FindFirst("cuit")?.Value;
             bool esInspector = User.IsInRole("INSPECTOR");
 
-            var vep = await _tributoService.GenerarVepAsync(obligacionId, cuitToken, esInspector);
+            var vep = await _tributoService.GenerarVepAsync(obligacionId, canalPago, cuitToken, esInspector);
             return Ok(vep);
         }
         catch (UnauthorizedAccessException)
